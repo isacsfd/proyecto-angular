@@ -219,7 +219,50 @@ export interface ChatPongWS {
   type: 'pong';
 }
 
-export type ChatEventoWS = ChatMensajeWS | ChatPresenciaWS | ChatPongWS;
+/** Mensaje privado (solo emisor y destinatario lo reciben). */
+export interface ChatPrivadoWS {
+  type: 'private';
+  /** id del REMITENTE (lo determina el servidor desde el JWT). */
+  user_id: number;
+  name: string;
+  message: string;
+  sent_at: string;
+  /** id del destinatario (para agrupar la conversación del emisor). */
+  destinatario_id: number;
+  /** true cuando el receptor de la trama es el emisor (eco). */
+  propio: boolean;
+}
+
+/** Fila del historial privado entregado al conectar o vía REST. */
+export interface ChatPrivadoHistorial {
+  remitente_id: number;
+  remitente_nombre: string;
+  destinatario_id: number;
+  mensaje: string;
+  sent_at: string | null;
+  propio: boolean;
+}
+
+export interface ChatHistorialWS {
+  type: 'historial_privado';
+  mensajes: ChatPrivadoHistorial[];
+}
+
+/** Aviso de entrega pendiente o error de destinatario (solo al emisor). */
+export interface ChatAvisoWS {
+  type: 'aviso';
+  estado: 'pendiente' | 'error';
+  detalle: string;
+  destinatario_id?: number;
+}
+
+export type ChatEventoWS =
+  | ChatMensajeWS
+  | ChatPrivadoWS
+  | ChatHistorialWS
+  | ChatAvisoWS
+  | ChatPresenciaWS
+  | ChatPongWS;
 
 // ─── Notificaciones por correo y reportes (parcial 2) ───────────────────────
 

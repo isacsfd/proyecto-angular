@@ -15,10 +15,11 @@ export const MODULOS_ADMIN = [
   'ingresos',
   'gestion_proveedores',
   'gestion_compras',
+  'reportes',
 ] as const;
 
 // Módulos del portal de usuario (rutas /inicio/...)
-export const MODULOS_USER = ['inicio', 'catalogo', 'mis_prestamos', 'dispositivos'] as const;
+export const MODULOS_USER = ['inicio', 'catalogo', 'mis_prestamos', 'dispositivos', 'reportes'] as const;
 
 export const ROLES = ['super_administrador', 'Administrador', 'Funcionario', 'Docente', 'Estudiante'] as const;
 
@@ -32,7 +33,7 @@ const TODOS = [...MODULOS_ADMIN, ...MODULOS_USER];
 export const MATRIZ: Record<string, string[]> = {
   super_administrador: TODOS,
   Administrador: TODOS,
-  Funcionario: ['dashboard', 'gestion_prestamos', 'ingresos', ...MODULOS_USER],
+  Funcionario: ['dashboard', 'gestion_prestamos', 'ingresos', 'reportes', 'inicio', 'catalogo', 'mis_prestamos', 'dispositivos'],
   Docente: ['inicio', 'catalogo', 'mis_prestamos', 'dispositivos'],
   Estudiante: ['inicio', 'catalogo', 'mis_prestamos', 'dispositivos'],
 };
