@@ -74,7 +74,7 @@ def test_registro_no_falla_si_el_correo_explota(client, db, monkeypatch):
 # ─── Envío de reportes al correo registrado ──────────────────────────────────
 
 def test_reporte_enviado_con_adjunto(client, db, monkeypatch):
-    usuario = crear_usuario(db, rol="Estudiante", identificacion="3201", nombre="Usu Reporte")
+    usuario = crear_usuario(db, rol="Funcionario", identificacion="3201", nombre="Usu Reporte")
     token = token_de(client, usuario)
     capturado = {}
 
@@ -105,7 +105,7 @@ def test_reporte_enviado_con_adjunto(client, db, monkeypatch):
 
 
 def test_reporte_fallido_registra_motivo(client, db, monkeypatch):
-    usuario = crear_usuario(db, rol="Estudiante", identificacion="3202", nombre="Usu Fallo")
+    usuario = crear_usuario(db, rol="Funcionario", identificacion="3202", nombre="Usu Fallo")
     token = token_de(client, usuario)
 
     def enviar_fallo(destinatario, asunto, texto, html=None, adjunto=None):
@@ -124,7 +124,7 @@ def test_reporte_fallido_registra_motivo(client, db, monkeypatch):
 
 
 def test_reporte_sin_smtp_queda_no_configurado(client, db):
-    usuario = crear_usuario(db, rol="Estudiante", identificacion="3203", nombre="Usu Sin SMTP")
+    usuario = crear_usuario(db, rol="Funcionario", identificacion="3203", nombre="Usu Sin SMTP")
     token = token_de(client, usuario)
 
     respuesta = _post_reporte(client, token, b"%PDF-1.4 datos")
@@ -138,7 +138,7 @@ def test_reporte_sin_smtp_queda_no_configurado(client, db):
 
 
 def test_reporte_validaciones(client, db):
-    usuario = crear_usuario(db, rol="Estudiante", identificacion="3204", nombre="Usu Valid")
+    usuario = crear_usuario(db, rol="Funcionario", identificacion="3204", nombre="Usu Valid")
     token = token_de(client, usuario)
 
     # Formato inválido.
@@ -152,6 +152,29 @@ def test_reporte_validaciones(client, db):
     assert db.query(NotificacionEmail).count() == 0
 
 
+def test_reporte_denegado_para_estudiante_y_docente(client, db):
+    """RBAC: Reportes es para Funcionario y superiores; Estudiante y Docente
+    reciben 403 en el envío y en el estado SMTP, sin crear seguimiento."""
+    estudiante = crear_usuario(db, rol="Estudiante", identificacion="3501", nombre="Est Sin Reportes")
+    docente = crear_usuario(db, rol="Docente", identificacion="3502", nombre="Doc Sin Reportes")
+    token_est = token_de(client, estudiante)
+    token_doc = token_de(client, docente)
+
+    for token in (token_est, token_doc):
+        assert _post_reporte(client, token, b"%PDF-1.4 datos").status_code == 403
+        assert client.get("/api/notificaciones/estado-smtp", headers=headers(token)).status_code == 403
+
+    # El seguimiento no registra intentos de roles sin permiso.
+    assert db.query(NotificacionEmail).count() == 0
+
+    # El mismo archivo con Funcionario pasa la autorización (202; sin SMTP queda
+    # registrado como no_configurado, que es el estado esperado en pruebas).
+    funcionario = crear_usuario(db, rol="Funcionario", identificacion="3503", nombre="Fun Con Reportes")
+    respuesta = _post_reporte(client, token_de(client, funcionario), b"%PDF-1.4 datos")
+    assert respuesta.status_code == 202
+    assert respuesta.json()["estado"] == "no_configurado"
+
+
 def test_reporte_exige_correo_registrado(client, db):
     from .conftest import _rol_id
     from app import hash_password
@@ -160,7 +183,7 @@ def test_reporte_exige_correo_registrado(client, db):
         nombre="Sin Correo",
         identificacion="3205",
         password=hash_password("Clave1234!"),
-        rol_id=_rol_id(db, "Estudiante"),
+        rol_id=_rol_id(db, "Funcionario"),
         phone="3000000000",
         address="Calle 1",
         username="sin_correo",
@@ -179,15 +202,15 @@ def test_reporte_exige_correo_registrado(client, db):
 # ─── Seguimiento administrativo ──────────────────────────────────────────────
 
 def test_listado_solo_administradores(client, db):
-    estudiante = crear_usuario(db, rol="Estudiante", identificacion="3301", nombre="Est Lista")
+    funcionario = crear_usuario(db, rol="Funcionario", identificacion="3301", nombre="Fun Lista")
     admin = crear_usuario(db, rol="Administrador", identificacion="3302", nombre="Admin Lista")
-    token_est = token_de(client, estudiante)
+    token_fun = token_de(client, funcionario)
     token_admin = token_de(client, admin)
 
-    # El propio estudiante genera un registro (sin SMTP queda no_configurado).
-    _post_reporte(client, token_est, b"%PDF-1.4 datos")
+    # El propio funcionario genera un registro (sin SMTP queda no_configurado).
+    _post_reporte(client, token_fun, b"%PDF-1.4 datos")
 
-    prohibido = client.get("/api/notificaciones/", headers=headers(token_est))
+    prohibido = client.get("/api/notificaciones/", headers=headers(token_fun))
     assert prohibido.status_code == 403
 
     permitido = client.get("/api/notificaciones/", headers=headers(token_admin))
@@ -202,10 +225,10 @@ def test_listado_solo_administradores(client, db):
 def test_listado_con_filtros(client, db):
     admin = crear_usuario(db, rol="Administrador", identificacion="3310", nombre="Admin Filtros")
     token_admin = token_de(client, admin)
-    estudiante = crear_usuario(db, rol="Estudiante", identificacion="3311", nombre="Est Filtros")
-    token_est = token_de(client, estudiante)
+    funcionario = crear_usuario(db, rol="Funcionario", identificacion="3311", nombre="Fun Filtros")
+    token_func = token_de(client, funcionario)
 
-    _post_reporte(client, token_est, b"%PDF-1.4 datos")
+    _post_reporte(client, token_func, b"%PDF-1.4 datos")
     _crear_usuario_api(client, token_admin, "33012")
 
     por_tipo = client.get(
@@ -225,7 +248,7 @@ def test_listado_con_filtros(client, db):
 
 
 def test_estado_smtp_sin_exponer_secreto(client, db):
-    usuario = crear_usuario(db, rol="Estudiante", identificacion="3320", nombre="Est SMTP")
+    usuario = crear_usuario(db, rol="Funcionario", identificacion="3320", nombre="Fun SMTP")
     token = token_de(client, usuario)
     respuesta = client.get("/api/notificaciones/estado-smtp", headers=headers(token))
     assert respuesta.status_code == 200

@@ -3,7 +3,7 @@
     <div>
       <h1 class="h4 mb-1"><i class="bi bi-chat-dots text-iub me-1"></i>Chat institucional en vivo</h1>
       <p class="text-muted mb-0 small">
-        Comunicación en tiempo real (WebSocket): cada mensaje se distribuye al instante a todos los usuarios conectados.
+        Comunicación en tiempo real (WebSocket): grupo general o conversaciones privadas entre usuarios.
       </p>
     </div>
     <div class="d-flex align-items-center gap-2">
@@ -24,7 +24,7 @@
   }
 
   <div class="row g-3">
-    <!-- Usuarios conectados (presencia) -->
+    <!-- Usuarios conectados (presencia) y conversaciones privadas -->
     <aside class="col-md-3">
       <div class="card border-0 shadow-sm h-100">
         <div class="card-header bg-white fw-semibold">
@@ -36,6 +36,13 @@
               <span><span class="punto-conectado me-2" aria-hidden="true"></span>{{ usuario.name }}</span>
               @if (esUsuarioActual(usuario.id)) {
                 <span class="badge text-bg-primary">Tú</span>
+              } @else {
+                <button type="button" class="btn btn-sm btn-outline-secondary"
+                        title="Abrir conversación privada"
+                        (click)="abrirPrivado(usuario.id)"
+                        aria-label="Conversación privada con {{ usuario.name }}">
+                  <i class="bi bi-envelope"></i>
+                </button>
               }
             </li>
           }
@@ -45,37 +52,66 @@
         </ul>
         <div class="card-footer bg-white small text-muted">
           La lista se actualiza al conectar o desconectar cada usuario.
+          Usa el sobre para abrir una conversación privada.
         </div>
       </div>
     </aside>
 
-    <!-- Conversación -->
+    <!-- Conversación (grupo o privada) -->
     <div class="col-md-9">
       <div class="card border-0 shadow-sm chat-card d-flex flex-column">
-        <div class="card-header bg-white fw-semibold"><i class="bi bi-chat-left-text me-1"></i>Conversación</div>
+        <div class="card-header bg-white d-flex justify-content-between align-items-center gap-2">
+          <span class="fw-semibold">
+            @if (esPrivada()) {
+              <i class="bi bi-lock-fill text-iub me-1"></i>Privado con {{ nombrePrivado() }}
+              <span class="badge text-bg-info ms-1">Privado</span>
+            } @else {
+              <i class="bi bi-chat-left-text me-1"></i>Conversación del grupo
+              <span class="badge text-bg-light border ms-1">Grupo</span>
+            }
+          </span>
+          @if (esPrivada()) {
+            <button type="button" class="btn btn-sm btn-outline-secondary" (click)="volverAlGrupo()">
+              <i class="bi bi-people me-1"></i>Volver al grupo
+            </button>
+          }
+        </div>
+        @if (avisoPrivado()) {
+          <div class="alert alert-info py-2 mb-0 rounded-0" role="status">{{ avisoPrivado() }}</div>
+        }
         <div class="chat-messages" aria-live="polite">
-          @for (item of messages(); track $index) {
+          @for (item of mensajesVisibles(); track $index) {
             <article class="message" [class.propio]="esPropio(item)">
               <div class="d-flex justify-content-between gap-3">
-                <strong class="small">{{ esPropio(item) ? 'Tú' : item.name }}</strong>
+                <strong class="small">
+                  @if (esPrivada()) { {{ esPropio(item) ? 'Tú' : nombreDe(item.user_id) }} }
+                  @else { {{ esPropio(item) ? 'Tú' : item.name }} }
+                </strong>
                 <small class="text-muted">{{ item.sent_at | date:'shortTime' }}</small>
               </div>
               <div class="mt-1">{{ item.message }}</div>
             </article>
           }
-          @if (!messages().length) {
+          @if (!mensajesVisibles().length) {
             <p class="text-muted text-center my-5">
-              Aún no hay mensajes. Escribe para iniciar la conversación con los usuarios conectados.
+              @if (esPrivada()) {
+                Aún no hay mensajes en esta conversación privada.
+                Escribe para iniciarla: solo tú y {{ nombrePrivado() }} la verán.
+              } @else {
+                Aún no hay mensajes. Escribe para iniciar la conversación con los usuarios conectados.
+              }
             </p>
           }
         </div>
         <form class="card-footer bg-white d-flex gap-2" (ngSubmit)="enviar()">
           <input
             class="form-control" name="message" [ngModel]="draft()" (ngModelChange)="draft.set($event)"
-            maxlength="1000" placeholder="Escribe un mensaje…" [disabled]="!connected()" autocomplete="off"
+            maxlength="1000"
+            [placeholder]="esPrivada() ? 'Mensaje privado para ' + nombrePrivado() + '…' : 'Escribe un mensaje…'"
+            [disabled]="!connected()" autocomplete="off"
           >
           <button class="btn btn-iub text-white" type="submit" [disabled]="!connected() || !draft().trim()">
-            <i class="bi bi-send"></i> Enviar
+            <i class="bi bi-send"></i> {{ esPrivada() ? 'Enviar privado' : 'Enviar' }}
           </button>
         </form>
       </div>

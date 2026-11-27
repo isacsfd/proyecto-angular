@@ -13,6 +13,16 @@ describe('Matriz de permisos (espejo del RBAC)', () => {
     expect(tienePermiso('Funcionario', 'dispositivos')).toBe(true);
   });
 
+  it('Reportes: permitido para Funcionario, Administrador y Super; denegado para Estudiante y Docente', () => {
+    for (const rol of ['Funcionario', 'Administrador', 'super_administrador']) {
+      expect(tienePermiso(rol, 'reportes')).toBe(true);
+    }
+    for (const rol of ['Estudiante', 'Docente']) {
+      expect(tienePermiso(rol, 'reportes')).toBe(false);
+    }
+  });
+
+
   it('Funcionario no administra usuarios, inventario ni estadísticas', () => {
     expect(tienePermiso('Funcionario', 'gestion_usuarios')).toBe(false);
     expect(tienePermiso('Funcionario', 'gestion_libros')).toBe(false);

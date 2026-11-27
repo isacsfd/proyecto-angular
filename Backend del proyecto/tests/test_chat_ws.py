@@ -121,3 +121,185 @@ def test_ws_recorta_mensajes_muy_largos(client, db):
         eco = ws.receive_json()
         assert eco["type"] == "message"
         assert len(eco["message"]) == 1000
+
+
+# ─── Mensajes privados (1 a 1) ────────────────────────────────────────────────
+
+def _hasta(ws, tipo):
+    """Consume tramas hasta encontrar el tipo pedido (presencia/historial no estorban)."""
+    while True:
+        dato = ws.receive_json()
+        if dato["type"] == tipo:
+            return dato
+
+
+def test_privado_entrega_al_destinatario_y_eco_al_emisor(client, db):
+    """A envía privado a B: lo reciben AMBOS (eco marcado propio) y nadie más."""
+    emisor = crear_usuario(db, rol="Estudiante", identificacion="3007", nombre="Emisor Privado")
+    receptor = crear_usuario(db, rol="Administrador", identificacion="3008", nombre="Receptor Privado")
+    token_emisor = token_de(client, emisor)
+    token_receptor = token_de(client, receptor)
+
+    with _abrir(client, token_emisor) as ws_a, _abrir(client, token_receptor) as ws_b:
+        ws_a.receive_json()  # presencia inicial A
+        ws_b.receive_json()  # presencia inicial B
+
+        ws_a.send_json({"type": "private", "destinatario": receptor.id, "message": "secreto para ti"})
+
+        eco = _hasta(ws_a, "private")
+        assert eco["message"] == "secreto para ti"
+        assert eco["propio"] is True
+        assert eco["destinatario_id"] == receptor.id
+        assert eco["user_id"] == emisor.id
+
+        recibido = _hasta(ws_b, "private")
+        assert recibido["message"] == "secreto para ti"
+        assert recibido["propio"] is False
+        assert recibido["user_id"] == emisor.id
+        assert recibido["name"] == "Emisor Privado"
+
+
+def test_privado_no_llega_a_tercero(client, db):
+    """Un tercer usuario conectado NO recibe el mensaje privado de otros."""
+    emisor = crear_usuario(db, rol="Estudiante", identificacion="3009", nombre="A Privado")
+    receptor = crear_usuario(db, rol="Administrador", identificacion="3010", nombre="B Privado")
+    tercero = crear_usuario(db, rol="Docente", identificacion="3011", nombre="C Ajeno")
+    token_a = token_de(client, emisor)
+    token_b = token_de(client, receptor)
+    token_c = token_de(client, tercero)
+
+    with _abrir(client, token_a) as ws_a, _abrir(client, token_b) as ws_b, _abrir(client, token_c) as ws_c:
+        ws_a.receive_json()
+        ws_b.receive_json()
+        ws_c.receive_json()
+
+        ws_a.send_json({"type": "private", "destinatario": receptor.id, "message": "privado A-B"})
+        _hasta(ws_a, "private")
+        _hasta(ws_b, "private")
+
+        # C sigue conectado: lo único que recibe después del privado es el pong
+        # (si el servidor difundiera el privado al grupo, este assertion falla).
+        ws_c.send_json({"type": "ping"})
+        assert _hasta(ws_c, "pong") == {"type": "pong"}
+
+
+def test_privado_no_puede_suplantar_al_emisor(client, db):
+    """El servidor fija el remitente desde el JWT: el campo user_id del cliente
+    se ignora por completo."""
+    emisor = crear_usuario(db, rol="Estudiante", identificacion="3012", nombre="Emisor Real")
+    receptor = crear_usuario(db, rol="Administrador", identificacion="3013", nombre="Receptor Real")
+    token_emisor = token_de(client, emisor)
+    token_receptor = token_de(client, receptor)
+
+    with _abrir(client, token_emisor) as ws_a, _abrir(client, token_receptor) as ws_b:
+        ws_a.receive_json()
+        ws_b.receive_json()
+
+        # Intento de suplantación: declara un user_id que no es el suyo.
+        ws_a.send_json(
+            {
+                "type": "private",
+                "destinatario": receptor.id,
+                "message": "aparento ser otro",
+                "user_id": 999999,
+                "name": "Falso Nombre",
+            }
+        )
+
+        # El servidor entrega el eco al emisor con SU identidad real del JWT…
+        eco = _hasta(ws_a, "private")
+        assert eco["user_id"] == emisor.id
+        assert eco["name"] == "Emisor Real"
+        assert eco["propio"] is True
+
+        # …y al receptor con la identidad REAL (el user_id falso del cliente se ignora).
+        recibido = _hasta(ws_b, "private")
+        assert recibido["message"] == "aparento ser otro"
+        assert recibido["user_id"] == emisor.id
+        assert recibido["name"] == "Emisor Real"
+        assert recibido["propio"] is False
+
+
+def test_privado_historial_solo_para_participantes(client, db):
+    """El historial REST solo muestra el par solicitado al participante; un
+    tercero no puede consultar mensajes ajenos y al reconectar el destinatario
+    recibe su historial privado."""
+    emisor = crear_usuario(db, rol="Estudiante", identificacion="3014", nombre="Hist Emisor")
+    receptor = crear_usuario(db, rol="Administrador", identificacion="3015", nombre="Hist Receptor")
+    tercero = crear_usuario(db, rol="Docente", identificacion="3016", nombre="Hist Ajeno")
+    token_a = token_de(client, emisor)
+    token_c = token_de(client, tercero)
+
+    with _abrir(client, token_a) as ws_a, _abrir(client, token_de(client, receptor)) as ws_b:
+        ws_a.receive_json()
+        ws_b.receive_json()
+        ws_a.send_json({"type": "private", "destinatario": receptor.id, "message": "historial mío"})
+        _hasta(ws_a, "private")
+        _hasta(ws_b, "private")
+
+    # (tras cerrar ambos) El emisor consulta su par con el receptor: 1 mensaje propio.
+    respuesta = client.get(f"/api/chat/privados/{receptor.id}", headers={"Authorization": f"Bearer {token_a}"})
+    assert respuesta.status_code == 200, respuesta.text
+    filas = respuesta.json()
+    assert len(filas) == 1
+    assert filas[0]["mensaje"] == "historial mío"
+    assert filas[0]["propio"] is True
+    assert filas[0]["destinatario_id"] == receptor.id
+
+    # Un tercero conectado no puede ver los mensajes de A-B: su par queda vacío.
+    ajeno = client.get(f"/api/chat/privados/{receptor.id}", headers={"Authorization": f"Bearer {token_c}"})
+    assert ajeno.status_code == 200
+    assert ajeno.json() == []
+
+    # Y sin autenticación: denegado.
+    assert client.get(f"/api/chat/privados/{receptor.id}").status_code == 401
+
+    # Al reconectar, el destinatario recibe su historial privado por el WS.
+    with _abrir(client, token_de(client, receptor)) as ws_b:
+        historial = _hasta(ws_b, "historial_privado")
+        assert len(historial["mensajes"]) == 1
+        assert historial["mensajes"][0]["mensaje"] == "historial mío"
+        assert historial["mensajes"][0]["propio"] is False
+
+
+def test_privado_a_desconectado_queda_guardado(client, db):
+    """Si el destinatario no está conectado, el emisor recibe un aviso de
+    entrega pendiente y el mensaje queda consultable en el historial."""
+    emisor = crear_usuario(db, rol="Estudiante", identificacion="3017", nombre="Emisor Fuera")
+    receptor = crear_usuario(db, rol="Administrador", identificacion="3018", nombre="Receptor Fuera")
+    token = token_de(client, emisor)
+
+    with _abrir(client, token) as ws_a:
+        ws_a.receive_json()
+        ws_a.send_json({"type": "private", "destinatario": receptor.id, "message": "para cuando vuelvas"})
+        aviso = _hasta(ws_a, "aviso")
+        assert aviso["estado"] == "pendiente"
+        assert aviso["destinatario_id"] == receptor.id
+
+    respuesta = client.get(
+        f"/api/chat/privados/{receptor.id}",
+        headers={"Authorization": f"Bearer {token_de(client, emisor)}"},
+    )
+    assert respuesta.status_code == 200
+    assert [f["mensaje"] for f in respuesta.json()] == ["para cuando vuelvas"]
+
+
+def test_privado_destinatario_invalido_o_uno_mismo(client, db):
+    """Errores de destinatario devuelven avisos al emisor sin cerrar el WS."""
+    usuario = crear_usuario(db, rol="Estudiante", identificacion="3019", nombre="Emisor Errores")
+    token = token_de(client, usuario)
+
+    with _abrir(client, token) as ws:
+        ws.receive_json()
+        # A sí mismo.
+        ws.send_json({"type": "private", "destinatario": usuario.id, "message": "eco a mí"})
+        assert _hasta(ws, "aviso")["estado"] == "error"
+        # Inexistente.
+        ws.send_json({"type": "private", "destinatario": 999999, "message": "al vacío"})
+        assert _hasta(ws, "aviso")["estado"] == "error"
+        # Sin id numérico.
+        ws.send_json({"type": "private", "destinatario": "abc", "message": "raro"})
+        assert _hasta(ws, "aviso")["estado"] == "error"
+        # La conexión sigue viva.
+        ws.send_json({"type": "ping"})
+        assert ws.receive_json() == {"type": "pong"}

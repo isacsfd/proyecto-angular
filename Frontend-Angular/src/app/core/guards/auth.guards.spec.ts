@@ -77,6 +77,17 @@ describe('Guards de navegación y permisos', () => {
     expect(guardOf(moduloGuard('gestion_usuarios'))).toBe(true);
   });
 
+  it('moduloGuard reportes: deniega a Estudiante y admite a Funcionario', () => {
+    sesionReal('Estudiante');
+    expect(rutaDe(moduloGuard('reportes'))).toBe('/inicio');
+
+    TestBed.inject(AuthService).usuario.set({ id: 1, nombre: 'F', rol: 'Funcionario', identificacion: '1' });
+    expect(guardOf(moduloGuard('reportes'))).toBe(true);
+
+    TestBed.inject(AuthService).usuario.set({ id: 2, nombre: 'D', rol: 'Docente', identificacion: '2' });
+    expect(rutaDe(moduloGuard('reportes'))).toBe('/inicio');
+  });
+
   it('los guards no confían en un rol que no provenga del backend (sin usuario())', () => {
     sessionStorage.setItem('jwt_token', 'token');
     sessionStorage.setItem('sesionActiva', 'true');

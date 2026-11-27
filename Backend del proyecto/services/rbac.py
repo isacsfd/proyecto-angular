@@ -19,6 +19,9 @@ MODULOS = [
     "login", "inicio", "catalogo", "mis_prestamos", "dispositivos", "chatbot",
     "dashboard", "gestion_usuarios", "gestion_libros", "gestion_dispositivos",
     "gestion_prestamos", "estadisticas", "ingresos",
+    # Reportes (consulta, generación/descarga client-side y envío por correo):
+    # Funcionario y roles superiores. Estudiante y Docente quedan excluidos.
+    "reportes",
 ]
 
 # Matriz de permisos (rol -> módulos). El super y el admin acceden a todo.
@@ -29,7 +32,7 @@ MATRIZ = {
     "Administrador": MODULOS,
     "Funcionario": [
         "login", "inicio", "catalogo", "mis_prestamos", "dispositivos", "chatbot",
-        "dashboard", "gestion_prestamos", "ingresos",
+        "dashboard", "gestion_prestamos", "ingresos", "reportes",
     ],
     "Docente": ["login", "inicio", "catalogo", "mis_prestamos", "dispositivos", "chatbot"],
     "Estudiante": ["login", "inicio", "catalogo", "mis_prestamos", "dispositivos", "chatbot"],

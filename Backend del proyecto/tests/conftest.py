@@ -29,11 +29,11 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app import app, hash_password, limitador_login  # noqa: E402
 from database import SessionLocal  # noqa: E402
 from database import Libro, Prestamos, Dispositivo, PrestamoDispositivo, Configuracion  # noqa: E402
-from models.models import UserTable, LibraryAccess, Rol, Modulo, ModuloRol, NotificacionEmail  # noqa: E402
+from models.models import UserTable, LibraryAccess, Rol, Modulo, ModuloRol, NotificacionEmail, ChatMensaje  # noqa: E402
 from services.ia import busqueda_semantica  # noqa: E402
 from services.rate_limit import limitador_qr  # noqa: E402
 
-TABLAS = [NotificacionEmail, ModuloRol, PrestamoDispositivo, Prestamos, LibraryAccess, Dispositivo, Libro, UserTable, Modulo, Rol, Configuracion]
+TABLAS = [ChatMensaje, NotificacionEmail, ModuloRol, PrestamoDispositivo, Prestamos, LibraryAccess, Dispositivo, Libro, UserTable, Modulo, Rol, Configuracion]
 
 # La matriz RBAC se importa de la fuente única para que las pruebas no queden
 # desincronizadas cuando cambien los permisos.
@@ -76,7 +76,7 @@ def db():
     sesion.close()
 
 
-# ─── Helpers ────────────────────────────────────────────────────────────────
+# â”€â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 def crear_usuario(db, rol="Estudiante", identificacion="1001", nombre="Ana Pérez", password="Clave1234!", carrera="Ingeniería Industrial", sede="Soledad"):
     u = UserTable(
         nombre=nombre,

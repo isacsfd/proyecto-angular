@@ -86,3 +86,24 @@ class NotificacionEmail(Base):
     detalle = Column(String(500), nullable=True)
     creado_en = Column(DateTime, nullable=False, default=datetime.now, server_default=func.now())
     enviado_en = Column(DateTime, nullable=True)
+
+
+class ChatMensaje(Base):
+    """Mensajes del chat institucional con persistencia.
+
+    Grupal: destinatario_id NULL (difusión a todos los conectados).
+    Privado: destinatario_id con el usuario destino; SOLO emisor y destinatario
+    pueden consultarlos (validación por JWT en el servidor).
+
+    La tabla se crea automáticamente con create_all en el arranque; para las
+    bases existentes hay un script revisable en
+    scripts/migracion_chat_privado.sql (NO ejecutado automáticamente).
+    """
+
+    __tablename__ = "chat_mensajes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    remitente_id = Column(Integer, nullable=False, index=True)
+    destinatario_id = Column(Integer, nullable=True, index=True)
+    mensaje = Column(String(1000), nullable=False)
+    creado_en = Column(DateTime, nullable=False, default=datetime.now, server_default=func.now(), index=True)

@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
-from auth import solo_administrador, verificar_token
+from auth import requiere_modulo, solo_administrador
 from database import get_db
 from services.email_service import AdjuntoCorreo, smtp_configurado
 from models.models import NotificacionEmail, UserTable
@@ -87,7 +87,7 @@ async def enviar_reporte_correo(
     formato: str = Query(..., description="Formato del archivo: pdf o xlsx"),
     titulo: str = Query("", max_length=150, description="Título del reporte"),
     db: Session = Depends(get_db),
-    token_data: dict = Depends(verificar_token),
+    token_data: dict = Depends(requiere_modulo("reportes")),
 ):
     if formato not in FORMATOS_VALIDOS:
         raise HTTPException(status_code=400, detail="Formato no válido: use pdf o xlsx.")
@@ -172,5 +172,5 @@ def listar_notificaciones(
         "No expone credenciales: solo un booleano para la interfaz."
     ),
 )
-def estado_smtp(_: dict = Depends(verificar_token)):
+def estado_smtp(_: dict = Depends(requiere_modulo("reportes"))):
     return EstadoSMTPResponse(configurado=smtp_configurado())
